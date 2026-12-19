@@ -27,23 +27,23 @@ video,#ov{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 </style></head><body>
 <div id="setup">
 <h1>حرب الضوء</h1>
-<p>ليزر تاغ بالكاميرا. بدون جيروسكوب وبدون AR. شاشة كل لاعب بتعرض لونه، والكاميرا بتشوف ألوان الخصوم وبتصوّب عليهم.</p>
+<p>ليزر تاغ بالكاميرا الخلفية. فلاش تلفون كل لاعب بيومض من ورا، وكاميرتك بتشوفه وبتصوّب عليه. بدون جيروسكوب وبدون AR.</p>
 <input id="nm" placeholder="اسمك" maxlength="12">
-<p>اختر لونك. كل لاعب لازم يختار لون مختلف.</p>
+<p>لونك: الأبيض هو الفلاش العادي. للعب بـ3 أو 4 لاعبين، كل واحد يغطّي فلاشه بسيلوفان أو بلاستيك شفاف ملوّن ويختار نفس اللون هون.</p>
 <div class="cols" id="cols"></div>
 <input id="rc" placeholder="كود الغرفة (مثلاً 1234) أو اتركه فاضي للعب ضد بوتات" inputmode="numeric" maxlength="8">
 <button class="go" id="go">ابدأ</button>
 <div id="err"></div>
-<p>نصيحة: خلّي سطوع الشاشة على الأعلى، ولا تغطي الشريط الملوّن فوق. اللعب بين 2 و4 لاعبين: نفس الكود عند الكل.</p>
+<p>الفلاش بيشتغل على أندرويد (كروم). الآيفون بيقدر يصوّب بس ما بيقدر يشغّل الفلاش من المتصفح. العبوا بمكان فيه إضاءة خفيفة وبدون مصابيح قوية خلف الخصم.</p>
 </div>
 <div id="game"><video id="v" playsinline muted></video><canvas id="ov"></canvas>
 <div id="frame"></div><div id="hit"></div><div id="beacon"></div>
 <div id="hud"><div id="hpw"><div id="hp"></div></div><div id="sb"></div></div>
-<div id="msg"></div><div id="hint">وجّه الدائرة على لون الخصم ثم اضغط</div>
+<div id="msg"></div><div id="hint">وجّه الدائرة على ضوء الخصم الوامض ثم اضغط</div>
 <button id="fire">اطلق</button></div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
-const COL=[{n:'أحمر',h:'#ff2a2a'},{n:'أخضر',h:'#22ff66'},{n:'أزرق',h:'#2a7bff'},{n:'أصفر',h:'#ffd400'}];
+const COL=[{n:'أحمر',h:'#ff2a2a'},{n:'أخضر',h:'#22ff66'},{n:'أزرق',h:'#2a7bff'},{n:'أصفر',h:'#ffd400'},{n:'أبيض',h:'#ffffff'}];
 const $=id=>document.getElementById(id),W=96,H=54;
 let ci=0,name='',room=null,peers=[],sh={},deaths=0,base=0,botDmg=0,dead=false,last=0,hits=0,solo=true,locked=null,bots=[];
 COL.forEach((c,i)=>{const b=document.createElement('button');b.style.background=c.h;if(!i)b.className='on';b.onclick=()=>{ci=i;[...$('cols').children].forEach((x,j)=>x.className=j==i?'on':'')};$('cols').append(b)});
@@ -52,7 +52,7 @@ let ac=null;function beep(f,d){try{ac=ac||new AudioContext();const s=ac.createOs
 function say(t,c){const m=$('msg');m.textContent=t;m.style.color=c||'#fff';setTimeout(()=>{if(m.textContent==t)m.textContent=''},700)}
 const mePeer=()=>peers.find(p=>p.isMe&&p.sameTab),foes=()=>peers.filter(p=>!p.isMe&&p.presence&&p.presence.c!==undefined);
 const taken=()=>{const m=mePeer();return m?peers.reduce((s,p)=>s+((p.presence&&p.presence.sh&&p.presence.sh[m.peer])||0),0):0};
-let myState={},myId=null,conn=[],hc=null,isHost=false,states={};
+let tr=null,hasTorch=false,hist=[],seen=[],myState={},myId=null,conn=[],hc=null,isHost=false,states={};
 function rebuild(){peers=Object.keys(states).map(id=>({peer:id,isMe:id===myId,sameTab:id===myId,presence:states[id]}))}
 function bcast(){conn.forEach(c=>c.open&&c.send({t:'all',all:states}))}
 function pushState(){if(isHost){states[myId]=myState;bcast();rebuild()}else if(hc&&hc.open)hc.send({t:'s',s:myState})}
@@ -66,29 +66,34 @@ function connect(code){return new Promise(res=>{const hid='lwar-'+code,p=new Pee
  setTimeout(()=>res(false),10000)})}
 $('go').onclick=async()=>{
  name=$('nm').value.trim()||'لاعب';const code=$('rc').value.trim().replace(/[^a-z0-9]/gi,'').toLowerCase();
- try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:640},height:{ideal:480}},audio:false});$('v').srcObject=s;await $('v').play()}
+ try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:640},height:{ideal:480}},audio:false});$('v').srcObject=s;await $('v').play();tr=s.getVideoTracks()[0]}
  catch(e){$('err').textContent='لازم تسمح للكاميرا. افتح الرابط بكروم أو سفاري وفعّل الإذن.';return}
  try{navigator.wakeLock&&navigator.wakeLock.request('screen')}catch(e){}
  myState={n:name,c:ci,sh:sh,d:0};
  if(code&&await connect(code)){room={presence:p=>{Object.assign(myState,p);pushState()}};solo=false}
  $('setup').style.display='none';$('game').style.display='block';
- const col=COL[ci].h;$('beacon').style.background=col;$('beacon').textContent=name;$('frame').style.borderColor=col;
- if(solo)bots=[0,1,2].map(i=>({x:.2+i*.3,y:.35+Math.random()*.3,vx:(Math.random()-.5)*.012,vy:(Math.random()-.5)*.006,hp:3,c:(ci+1+i)%4,rs:0,sh:2000+i*900}));
+ const col=COL[ci].h;$('beacon').style.background=col;$('beacon').textContent=name;$('frame').style.display='none';
+ try{hasTorch=!!(tr.getCapabilities&&tr.getCapabilities().torch)}catch(e){}
+ if(hasTorch){let on=false;setInterval(()=>{on=!on;tr.applyConstraints({advanced:[{torch:on}]}).catch(()=>{})},250)}else setTimeout(()=>say('فلاش تلفونك مش شغال بالمتصفح، بتقدر تصوّب بس ما حدا رح يشوفك','#ffb020'),1500);
+ if(solo)bots=[0,1,2].map(i=>({x:.2+i*.3,y:.35+Math.random()*.3,vx:(Math.random()-.5)*.012,vy:(Math.random()-.5)*.006,hp:3,c:(ci+1+i)%5,rs:0,sh:2000+i*900}));
  if(code&&solo)say('تعذّر الاتصال بالغرفة، رح تلعب ضد بوتات','#ffb020');
  setInterval(tick,70);
 };
 function tick(){
  ov.width=innerWidth;ov.height=innerHeight;const cw=ov.width,ch=ov.height,now=performance.now();
- x.drawImage($('v'),0,0,W,H);const d=x.getImageData(0,0,W,H).data,a=[0,1,2,3].map(()=>({n:0,x:0,y:0}));
- for(let i=0,p=0;i<d.length;i+=4,p++){const r=d[i],g=d[i+1],b=d[i+2],mx=Math.max(r,g,b);if(mx<170)continue;const df=mx-Math.min(r,g,b);if(df/mx<.55)continue;
-  let h=mx==r?((g-b)/df*60+360)%360:mx==g?120+(b-r)/df*60:240+(r-g)/df*60,k=(h<20||h>340)?0:(h>40&&h<70)?3:(h>90&&h<165)?1:(h>190&&h<260)?2:-1;
-  if(k>=0){const t=a[k];t.n++;t.x+=p%W;t.y+=(p/W)|0}}
+ x.drawImage($('v'),0,0,W,H);const d=x.getImageData(0,0,W,H).data,a=[0,1,2,3,4].map(()=>({n:0,x:0,y:0})),L=new Uint8Array(W*H),pv=hist.length>=4?hist[hist.length-4]:null;
+ for(let i=0,p=0;i<d.length;i+=4,p++){const r=d[i],g=d[i+1],b=d[i+2],mx=Math.max(r,g,b);L[p]=mx;if(!pv||mx<215||mx-pv[p]<110)continue;
+  const df=mx-Math.min(r,g,b);let k=4;
+  if(df/mx>.5){const h=mx==r?((g-b)/df*60+360)%360:mx==g?120+(b-r)/df*60:240+(r-g)/df*60;k=(h<20||h>340)?0:(h>40&&h<70)?3:(h>90&&h<165)?1:(h>190&&h<260)?2:4}
+  const t=a[k];t.n++;t.x+=p%W;t.y+=(p/W)|0}
+ hist.push(L);if(hist.length>5)hist.shift();
+ a.forEach((t,k)=>{if(t.n>=2&&t.n<=120)seen[k]={x:t.x/t.n/W,y:t.y/t.n/H,t:now}});
  const T=[];
  if(solo)bots.forEach(b=>{if(b.hp<=0){if(!b.rs)b.rs=now+2500;if(now>b.rs){b.hp=3;b.rs=0;b.x=.15+Math.random()*.7}return}
   b.x+=b.vx;b.y+=b.vy;if(b.x<.1||b.x>.9)b.vx*=-1;if(b.y<.25||b.y>.7)b.vy*=-1;
   if(now>b.sh&&!dead){b.sh=now+2000+Math.random()*2500;if(Math.random()<.6){botDmg+=10;$('hit').style.opacity=.5;setTimeout(()=>$('hit').style.opacity=0,150);navigator.vibrate&&navigator.vibrate(60);beep(120,.12)}}
   T.push({x:b.x,y:b.y,c:b.c,bot:b})});
- else foes().forEach(p=>{const t=a[p.presence.c];if(t&&t.n>=2)T.push({x:t.x/t.n/W,y:t.y/t.n/H,c:p.presence.c,p})});
+ else foes().forEach(p=>{const t=seen[p.presence.c];if(t&&now-t.t<700)T.push({x:t.x,y:t.y,c:p.presence.c,p})});
  locked=null;let bd=1;T.forEach(t=>{const dd=Math.hypot(t.x-.5,(t.y-.5)*ch/cw*1.3);if(dd<.15&&dd<bd){bd=dd;locked=t}});
  o.lineWidth=3;T.forEach(t=>{o.strokeStyle=COL[t.c].h;o.beginPath();o.arc(t.x*cw,t.y*ch,t.bot?26:20,0,7);o.stroke();if(t.bot){o.fillStyle=COL[t.c].h;o.fillRect(t.x*cw-6,t.y*ch-6,12,12)}});
  o.strokeStyle=locked?'#ff2a2a':'#fff';o.lineWidth=locked?5:2;o.beginPath();o.ellipse(cw/2,ch/2,.15*cw,.15*cw,0,0,7);o.moveTo(cw/2-12,ch/2);o.lineTo(cw/2+12,ch/2);o.moveTo(cw/2,ch/2-12);o.lineTo(cw/2,ch/2+12);o.stroke();
